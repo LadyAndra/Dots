@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dots">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Dots","short_name":"Dots","display":"standalone","background_color":"%23F4F2EE","theme_color":"%23F4F2EE","start_url":"."}'>
+<title>Dots — Bead Pattern Designer</title>
+<style>
+/* ================================================================
+   Dots — design tokens. Rams/Braun: quiet surfaces, one accent.
+   ================================================================ */
+:root{
+  --bg:#F4F2EE;
+  --surface:#FFFFFF;
+  --ink:#1C1B19;
+  --muted:#8A867E;
+  --line:#DAD6CF;
+  --line-soft:#E9E6E0;
+  --accent:#E8500A;
+  --accent-soft:rgba(232,80,10,.12);
+  --radius:10px;
+  --tap:46px;
+  --shadow:0 8px 32px rgba(28,27,25,.14);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;
+  font-size:15px;-webkit-user-select:none;user-select:none;
+  display:flex;flex-direction:column;
+  padding-top:env(safe-area-inset-top);
+}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+
+/* ---------- Header ---------- */
+header{
+  flex:0 0 auto;display:flex;align-items:center;gap:10px;
+  height:60px;padding:0 16px;background:var(--surface);
+  border-bottom:1px solid var(--line);
+}
+.logo{display:flex;align-items:baseline;gap:8px;margin-right:6px}
+.logo b{font-size:19px;font-weight:700;letter-spacing:.02em}
+.logo span{color:var(--accent);font-size:19px;line-height:0}
+#patternName{
+  color:var(--muted);font-size:13px;max-width:150px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.spacer{flex:1}
+.tools{display:flex;gap:6px}
+.tbtn{
+  min-width:var(--tap);height:var(--tap);padding:0 12px;
+  border:1px solid var(--line);border-radius:var(--radius);
+  background:var(--surface);display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:13px;font-weight:500;color:var(--ink);
+}
+.tbtn svg{width:20px;height:20px;flex:0 0 auto}
+.tbtn.icon-only{padding:0}
+.tbtn.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.tbtn:disabled{opacity:.32}
+.tbtn.primary{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.tlabel{display:inline}
+@media (max-width:900px){ .tlabel{display:none} .tbtn{padding:0} }
+
+/* ---------- Main ---------- */
+main{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+#canvasWrap{
+  flex:1;position:relative;min-height:0;touch-action:none;
+}
+#gridCanvas,#progressCanvas{position:absolute;inset:0;width:100%;height:100%}
+#progressCanvas{pointer-events:none}
+#modeHint{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  background:var(--ink);color:var(--surface);font-size:12px;letter-spacing:.03em;
+  padding:7px 14px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none;
+}
+#modeHint.show{opacity:.92}
+
+/* ---------- Palette bar ---------- */
+#paletteBar{
+  flex:0 0 auto;display:flex;align-items:center;gap:10px;
+  background:var(--surface);border-top:1px solid var(--line);
+  padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+}
+#swatches{
+  display:flex;gap:8px;overflow-x:auto;flex:1;padding:2px;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;
+}
+#swatches::-webkit-scrollbar{display:none}
+.swatch{
+  flex:0 0 auto;width:44px;height:44px;border-radius:50%;
+  border:1px solid var(--line);position:relative;
+}
+.swatch.sel{box-shadow:0 0 0 2px var(--surface),0 0 0 4.5px var(--accent)}
+.swatch.eraser{
+  background:var(--surface);
+  background-image:linear-gradient(135deg,transparent 46%,var(--muted) 46%,var(--muted) 54%,transparent 54%);
+}
+.swatch.addbead{
+  background:var(--surface);border-style:dashed;color:var(--muted);
+  font-size:22px;font-weight:300;display:flex;align-items:center;justify-content:center;
+}
+#emptyLib{color:var(--muted);font-size:13px;padding:0 4px}
+
+/* ---------- Modals ---------- */
+.overlay{
+  position:fixed;inset:0;background:rgba(28,27,25,.34);
+  display:none;align-items:center;justify-content:center;z-index:50;
+  padding:24px;
+}
+.overlay.open{display:flex}
+.modal{
+  background:var(--surface);border-radius:16px;box-shadow:var(--shadow);
+  width:100%;max-width:520px;max-height:86vh;display:flex;flex-direction:column;
+  overflow:hidden;
+}
+.modal.wide{max-width:760px}
+.mhead{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:18px 22px 14px;border-bottom:1px solid var(--line-soft);
+}
+.mhead h2{font-size:17px;font-weight:600;letter-spacing:.01em}
+.mclose{width:36px;height:36px;border-radius:50%;font-size:17px;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.mbody{padding:20px 22px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.mfoot{padding:14px 22px 18px;border-top:1px solid var(--line-soft);display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.btn{
+  height:44px;padding:0 20px;border-radius:var(--radius);
+  border:1px solid var(--line);background:var(--surface);font-weight:500;font-size:14px;
+}
+.btn.primary{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.btn.accent{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn.danger{color:#B3261E;border-color:#e5c4c2}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.field input[type=text],.field input[type=number],.field select,.field textarea{
+  width:100%;height:46px;border:1px solid var(--line);border-radius:var(--radius);
+  padding:0 13px;background:var(--bg);outline:none;-webkit-user-select:text;user-select:text;
+}
+.field textarea{height:auto;padding:11px 13px;resize:none}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--ink)}
+.frow{display:flex;gap:14px}
+.frow .field{flex:1}
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.seg button{flex:1;height:46px;font-size:14px;font-weight:500;background:var(--surface);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--ink);color:var(--surface)}
+.hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+
+/* colour input pairing */
+.colorRow{display:flex;gap:12px;align-items:center}
+.colorRow input[type=color]{
+  width:64px;height:46px;border:1px solid var(--line);border-radius:var(--radius);
+  background:var(--surface);padding:4px;
+}
+.colorRow input[type=text]{flex:1;height:46px;border:1px solid var(--line);border-radius:var(--radius);padding:0 13px;background:var(--bg);-webkit-user-select:text;user-select:text;font-variant-numeric:tabular-nums}
+
+/* ---------- Library list ---------- */
+.beadRow{
+  display:flex;align-items:center;gap:14px;padding:12px 2px;
+  border-bottom:1px solid var(--line-soft);
+}
+.beadRow .dot{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);flex:0 0 auto}
+.beadRow .info{flex:1;min-width:0}
+.beadRow .info b{display:block;font-size:14px;font-weight:600}
+.beadRow .info span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.beadRow .rbtn{
+  height:36px;padding:0 13px;border:1px solid var(--line);border-radius:8px;font-size:13px;
+}
+.emptyState{text-align:center;color:var(--muted);padding:34px 10px;line-height:1.6;font-size:14px}
+
+/* ---------- Gallery ---------- */
+#galleryGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.gcard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
+.gcard img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:var(--bg)}
+.gcard .gmeta{padding:10px 12px 4px}
+.gcard .gmeta b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard .gmeta span{font-size:11px;color:var(--muted)}
+.gcard .gbtns{display:flex;padding:8px;gap:6px}
+.gcard .gbtns button{flex:1;height:34px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:500}
+.gcard .gbtns .load{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.tag{
+  display:inline-block;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--accent);border:1px solid var(--accent);border-radius:5px;padding:1.5px 6px;margin-left:6px;vertical-align:1px;
+}
+
+/* ---------- Menu sheet ---------- */
+#menuSheet{position:fixed;top:66px;right:12px;z-index:60;display:none;
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+  min-width:250px;padding:6px;
+}
+#menuSheet.open{display:block}
+#menuSheet button{
+  display:flex;width:100%;height:48px;align-items:center;gap:12px;padding:0 14px;
+  border-radius:9px;font-size:14px;text-align:left;
+}
+#menuSheet button:active{background:var(--bg)}
+#menuSheet hr{border:none;border-top:1px solid var(--line-soft);margin:6px 8px}
+#menuSheet svg{width:19px;height:19px;color:var(--muted)}
+
+/* toast */
+#toast{
+  position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) translateY(8px);
+  background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:999px;
+  font-size:13px;opacity:0;transition:all .25s;pointer-events:none;z-index:80;white-space:nowrap;
+}
+#toast.show{opacity:.95;transform:translateX(-50%) translateY(0)}
+
+/* landscape: palette to the right */
+@media (orientation:landscape) and (min-width:900px){
+  main{flex-direction:row}
+  #paletteBar{
+    flex-direction:column;border-top:none;border-left:1px solid var(--line);
+    width:78px;padding:14px 12px calc(14px + env(safe-area-inset-bottom));
+  }
+  #swatches{flex-direction:column;overflow-y:auto;overflow-x:hidden;flex:1;width:100%;align-items:center}
+  #emptyLib{writing-mode:vertical-rl;padding:4px 0}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span>&#9679;</span><b>Dots</b></div>
+  <div id="patternName">Untitled</div>
+  <div class="spacer"></div>
+
+  <div class="tools">
+    <button class="tbtn icon-only active" id="toolPaint" title="Paint">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+    </button>
+    <button class="tbtn icon-only" id="toolErase" title="Erase">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H8.5l-5-5a2 2 0 0 1 0-2.8l8.8-8.8a2 2 0 0 1 2.8 0l5.2 5.2a2 2 0 0 1 0 2.8L13 19"/><path d="M7 11l6 6"/></svg>
+    </button>
+    <button class="tbtn icon-only" id="toolOutline" title="Outline shape">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3.5 3.5"><circle cx="12" cy="12" r="9"/></svg>
+    </button>
+    <button class="tbtn icon-only" id="toolProgress" title="Progress marker">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-6 5-8 7-6s1 7 4 5 4-9 7-11"/></svg>
+    </button>
+  </div>
+
+  <div class="tools">
+    <button class="tbtn icon-only" id="btnUndo" title="Undo" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+    </button>
+    <button class="tbtn icon-only" id="btnRedo" title="Redo" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+    </button>
+  </div>
+
+  <div class="tools">
+    <button class="tbtn" id="btnNew"><span class="tlabel">New</span><svg class="tlabel-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" style="display:none"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="tbtn" id="btnSave"><span class="tlabel">Save</span></button>
+    <button class="tbtn" id="btnGallery"><span class="tlabel">Gallery</span></button>
+    <button class="tbtn" id="btnLibrary"><span class="tlabel">Beads</span></button>
+    <button class="tbtn icon-only" id="btnMenu" title="More">
+      <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div id="canvasWrap">
+    <canvas id="gridCanvas"></canvas>
+    <canvas id="progressCanvas"></canvas>
+    <div id="modeHint"></div>
+  </div>
+
+  <div id="paletteBar">
+    <div id="swatches"></div>
+  </div>
+</main>
+
+<!-- More menu -->
+<div id="menuSheet">
+  <button id="mExportJpeg">Export as JPEG</button>
+  <button id="mToggleProgress">Show / hide progress layer</button>
+  <button id="mClearProgress">Clear progress layer</button>
+  <hr>
+  <button id="mClearCanvas">Clear canvas colours</button>
+  <button id="mResetMask">Reset outline shape</button>
+  <hr>
+  <button id="mBackup">Back up data (JSON)</button>
+  <button id="mImport">Import data (JSON)</button>
+  <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+</div>
+
+<!-- New pattern modal -->
+<div class="overlay" id="ovNew">
+  <div class="modal">
+    <div class="mhead"><h2>New pattern</h2><button class="mclose" data-close="ovNew">&#10005;</button></div>
+    <div class="mbody">
+      <div class="field">
+        <label>Stitch template</label>
+        <div class="seg" id="segType">
+          <button data-type="peyote" class="on">Peyote</button>
+          <button data-type="brick">Brick</button>
+          <button data-type="square">Square</button>
+          <button data-type="circular">Circular</button>
+        </div>
+        <div class="hint" id="typeHint">Offset columns — the classic peyote stitch chart.</div>
+      </div>
+      <div class="frow">
+        <div class="field"><label id="lblCols">Columns</label><input type="number" id="inCols" min="1" max="40" value="15" inputmode="numeric"></div>
+        <div class="field"><label id="lblRows">Rows</label><input type="number" id="inRows" min="1" max="20" value="16" inputmode="numeric"></div>
+      </div>
+      <div class="hint">Up to 40 columns &#215; 20 rows.</div>
+    </div>
+    <div class="mfoot">
+      <button class="btn" data-close="ovNew">Cancel</button>
+      <button class="btn primary" id="btnCreate">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Save modal -->
+<div class="overlay" id="ovSave">
+  <div class="modal">
+    <div class="mhead"><h2>Save</h2><button class="mclose" data-close="ovSave">&#10005;</button></div>
+    <div class="mbody">
+      <div class="field"><label>Name</label><input type="text" id="saveName" placeholder="e.g. Bird charm" autocomplete="off"></div>
+      <div class="field">
+        <label>Save as</label>
+        <div class="seg" id="segSaveKind">
+          <button data-kind="pattern" class="on">Pattern</button>
+          <button data-kind="outline">Outline</button>
+        </div>
+        <div class="hint">A pattern keeps its colours. An outline keeps only the shape — reuse it and apply different colour schemes.</div>
+      </div>
+    </div>
+    <div class="mfoot">
+      <button class="btn" data-close="ovSave">Cancel</button>
+      <button class="btn" id="btnSaveUpdate" style="display:none">Update existing</button>
+      <button class="btn primary" id="btnSaveNew">Save new</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bead library modal -->
+<div class="overlay" id="ovLibrary">
+  <div class="modal">
+    <div class="mhead"><h2>Bead library</h2><button class="mclose" data-close="ovLibrary">&#10005;</button></div>
+    <div class="mbody">
+      <div id="beadList"></div>
+    </div>
+    <div class="mfoot">
+      <button class="btn accent" id="btnAddBead">Add bead</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add / edit bead modal -->
+<div class="overlay" id="ovBead">
+  <div class="modal">
+    <div class="mhead"><h2 id="beadFormTitle">Add bead</h2><button class="mclose" data-close="ovBead">&#10005;</button></div>
+    <div class="mbody">
+      <div class="field"><label>Name</label><input type="text" id="beadName" placeholder="e.g. Matte cream" autocomplete="off"></div>
+      <div class="field">
+        <label>Colour</label>
+        <div class="colorRow">
+          <input type="color" id="beadColor" value="#E8500A">
+          <input type="text" id="beadHex" value="#E8500A" placeholder="#RRGGBB" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        </div>
+        <div class="hint">Pick by eye with the swatch, or type an exact hex code.</div>
+      </div>
+      <div class="field"><label>Notes <span style="text-transform:none;font-weight:400">(optional — brand, size, finish)</span></label><textarea id="beadNotes" rows="2" placeholder="e.g. Miyuki Delica 11/0, matte"></textarea></div>
+    </div>
+    <div class="mfoot">
+      <button class="btn danger" id="btnDeleteBead" style="display:none">Delete</button>
+      <div class="spacer"></div>
+      <button class="btn" data-close="ovBead">Cancel</button>
+      <button class="btn primary" id="btnSaveBead">Save bead</button>
+    </div>
+  </div>
+</div>
+
+<!-- Gallery modal -->
+<div class="overlay" id="ovGallery">
+  <div class="modal wide">
+    <div class="mhead"><h2>Gallery</h2><button class="mclose" data-close="ovGallery">&#10005;</button></div>
+    <div class="mbody"><div id="galleryGrid"></div></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ================================================================
+   Dots — bead pattern designer.
+   Single file, vanilla JS, localStorage, fully offline.
+   ================================================================ */
+
+/* ---------------- utilities ---------------- */
+const $ = id => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function toast(msg){
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1900);
+}
+function normHex(h){
+  if(!h) return null;
+  h = h.trim().replace(/^#/,"");
+  if(/^[0-9a-fA-F]{3}$/.test(h)) h = h.split("").map(c=>c+c).join("");
+  if(/^[0-9a-fA-F]{6}$/.test(h)) return "#" + h.toUpperCase();
+  return null;
+}
+
+/* ---------------- persistent state ---------------- */
+const LS = { beads:"dots_beads_v1", patterns:"dots_patterns_v1", current:"dots_current_v1" };
+let beads    = load(LS.beads, []);        // [{id,name,hex,notes}]
+let patterns = load(LS.patterns, []);     // [{id,name,kind,type,rows,cols,cells,mask,thumb,updated}]
+let cur      = load(LS.current, null);    // working pattern
+
+function load(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
+function persist(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ toast("Storage full — export a backup"); } }
+const saveBeads    = () => persist(LS.beads, beads);
+const savePatterns = () => persist(LS.patterns, patterns);
+let saveCurTimer = null;
+function saveCur(){ clearTimeout(saveCurTimer); saveCurTimer = setTimeout(()=>persist(LS.current, cur), 250); }
+
+/* ---------------- working pattern ---------------- */
+function makePattern(type, cols, rows){
+  return {
+    savedId:null, name:"Untitled", type,
+    cols: clamp(cols|0,1,40), rows: clamp(rows|0,1,20),
+    cells:{},            // key -> hex
+    mask:{},             // key -> false means excluded from shape
+    progress:[],         // [{pts:[[ux,uy],...], w}]  unit coords
+    progressVisible:true
+  };
+}
+if(!cur) cur = makePattern("peyote", 15, 16);
+// migrate any missing fields from older saves
+cur.mask ??= {}; cur.progress ??= []; cur.progressVisible ??= true;
+
+/* ---------------- grid geometry ----------------
+   All layouts computed in "unit" space (bead diameter ≈ 1),
+   then scaled to fit the canvas. Every cell carries its centre
+   and radius, so painting/hit-testing is uniform across stitch
+   types including circular. */
+let layout = null; // {cells:[{key,x,y,r}], w, h, map:{key:cell}}
+
+function computeLayout(p){
+  const cells = [];
+  let w = 0, h = 0;
+  if(p.type === "square"){
+    for(let r=0;r<p.rows;r++) for(let c=0;c<p.cols;c++)
+      cells.push({key:r+":"+c, x:c+0.5, y:r+0.5, r:0.47});
+    w = p.cols; h = p.rows;
+  } else if(p.type === "peyote"){
+    for(let r=0;r<p.rows;r++) for(let c=0;c<p.cols;c++)
+      cells.push({key:r+":"+c, x:c+0.5, y:r+0.5+(c%2?0.5:0), r:0.47});
+    w = p.cols; h = p.rows + 0.5;
+  } else if(p.type === "brick"){
+    for(let r=0;r<p.rows;r++) for(let c=0;c<p.cols;c++)
+      cells.push({key:r+":"+c, x:c+0.5+(r%2?0.5:0), y:r+0.5, r:0.47});
+    w = p.cols + 0.5; h = p.rows;
+  } else { // circular
+    const rings = p.rows, outer = Math.max(6, p.cols);
+    const cx = rings + 0.5, cy = rings + 0.5;
+    cells.push({key:"0:0", x:cx, y:cy, r:0.47});
+    for(let i=1;i<=rings;i++){
+      const n = Math.max(6, Math.round(outer * i / rings));
+      const br = Math.min(0.47, (Math.PI * i / n) * 0.82);
+      for(let k=0;k<n;k++){
+        const a = (k/n) * Math.PI*2 - Math.PI/2;
+        cells.push({key:i+":"+k, x:cx + i*Math.cos(a), y:cy + i*Math.sin(a), r:br});
+      }
+    }
+    w = h = rings*2 + 1;
+  }
+  const map = {}; for(const c of cells) map[c.key] = c;
+  return {cells, w, h, map};
+}
+
+/* ---------------- canvas & rendering ---------------- */
+const wrap = $("canvasWrap"), gridCv = $("gridCanvas"), progCv = $("progressCanvas");
+const gctx = gridCv.getContext("2d"), pctx = progCv.getContext("2d");
+let view = {scale:1, ox:0, oy:0, cw:0, ch:0, dpr:1};
+
+function fitView(){
+  const rect = wrap.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  view.cw = rect.width; view.ch = rect.height; view.dpr = dpr;
+  for(const cv of [gridCv, progCv]){
+    cv.width = Math.round(rect.width*dpr); cv.height = Math.round(rect.height*dpr);
+  }
+  const pad = 28;
+  view.scale = Math.min((rect.width - pad*2)/layout.w, (rect.height - pad*2)/layout.h);
+  view.scale = Math.max(view.scale, 4);
+  view.ox = (rect.width  - layout.w*view.scale)/2;
+  view.oy = (rect.height - layout.h*view.scale)/2;
+}
+const toPx  = (ux,uy) => [view.ox + ux*view.scale, view.oy + uy*view.scale];
+const toUnit= (px,py) => [(px - view.ox)/view.scale, (py - view.oy)/view.scale];
+
+function drawGrid(){
+  const s = view.scale, dpr = view.dpr;
+  gctx.setTransform(dpr,0,0,dpr,0,0);
+  gctx.clearRect(0,0,view.cw,view.ch);
+  const css = getComputedStyle(document.documentElement);
+  const lineCol = css.getPropertyValue("--line").trim();
+  const softCol = css.getPropertyValue("--line-soft").trim();
+  for(const cell of layout.cells){
+    const excluded = cur.mask[cell.key] === false;
+    const hex = cur.cells[cell.key];
+    const [x,y] = toPx(cell.x, cell.y);
+    const r = cell.r * s;
+    if(excluded){
+      if(mode === "outline"){           // faint dashed ghost while shaping
+        gctx.beginPath(); gctx.setLineDash([3,4]);
+        gctx.arc(x,y,r-0.5,0,Math.PI*2);
+        gctx.strokeStyle = softCol; gctx.lineWidth = 1; gctx.stroke();
+        gctx.setLineDash([]);
+      }
+      continue;
+    }
+    if(hex){
+      gctx.beginPath(); gctx.arc(x,y,r-0.5,0,Math.PI*2);
+      gctx.fillStyle = hex; gctx.fill();
+      gctx.strokeStyle = "rgba(28,27,25,.14)"; gctx.lineWidth = 1; gctx.stroke();
+    } else {
+      gctx.beginPath(); gctx.arc(x,y,r-0.5,0,Math.PI*2);
+      if(mode === "outline"){ gctx.fillStyle = "#EDE9E2"; gctx.fill(); }
+      gctx.strokeStyle = lineCol; gctx.lineWidth = 1; gctx.stroke();
+    }
+  }
+}
+
+function drawProgress(){
+  const dpr = view.dpr;
+  pctx.setTransform(dpr,0,0,dpr,0,0);
+  pctx.clearRect(0,0,view.cw,view.ch);
+  if(!cur.progressVisible) return;
+  pctx.lineCap = "round"; pctx.lineJoin = "round";
+  pctx.strokeStyle = "rgba(232,80,10,.38)";
+  for(const st of cur.progress){
+    pctx.lineWidth = st.w * view.scale;
+    pctx.beginPath();
+    st.pts.forEach((pt,i) => {
+      const [x,y] = toPx(pt[0], pt[1]);
+      i ? pctx.lineTo(x,y) : pctx.moveTo(x,y);
+    });
+    if(st.pts.length === 1){
+      const [x,y] = toPx(st.pts[0][0], st.pts[0][1]);
+      pctx.lineTo(x+0.1, y);
+    }
+    pctx.stroke();
+  }
+}
+
+function render(){ fitView(); drawGrid(); drawProgress(); updateHeader(); }
+function updateHeader(){
+  $("patternName").textContent = cur.name + (cur.savedId ? "" : " •");
+  $("btnUndo").disabled = !undoStack.length;
+  $("btnRedo").disabled = !redoStack.length;
+}
+
+function hitCell(px, py){
+  const [ux,uy] = toUnit(px,py);
+  let best = null, bd = Infinity;
+  for(const c of layout.cells){
+    const dx = c.x-ux, dy = c.y-uy, d = dx*dx+dy*dy;
+    if(d < bd){ bd = d; best = c; }
+  }
+  return (best && Math.sqrt(bd) <= best.r*1.25) ? best : null;
+}
+
+/* ---------------- undo / redo ---------------- */
+let undoStack = [], redoStack = [];
+const snap = () => JSON.stringify({cells:cur.cells, mask:cur.mask, progress:cur.progress});
+function pushUndo(){
+  undoStack.push(snap());
+  if(undoStack.length > 60) undoStack.shift();
+  redoStack.length = 0;
+}
+function applySnap(s){
+  const o = JSON.parse(s);
+  cur.cells = o.cells; cur.mask = o.mask; cur.progress = o.progress;
+  saveCur(); drawGrid(); drawProgress(); updateHeader();
+}
+function doUndo(){ if(!undoStack.length) return; redoStack.push(snap()); applySnap(undoStack.pop()); }
+function doRedo(){ if(!redoStack.length) return; undoStack.push(snap()); applySnap(redoStack.pop()); }
+$("btnUndo").addEventListener("click", doUndo);
+$("btnRedo").addEventListener("click", doRedo);
+
+/* ---------------- tools & modes ---------------- */
+let mode = "paint";                    // paint | erase | outline | progress
+let selectedHex = null;                // hex of selected swatch
+const modeBtns = {paint:"toolPaint", erase:"toolErase", outline:"toolOutline", progress:"toolProgress"};
+const HINTS = {
+  paint:"Tap or draw to place beads",
+  erase:"Tap or draw to remove beads",
+  outline:"Tap beads to include or exclude them from the shape",
+  progress:"Draw over finished sections with your Pencil"
+};
+function setMode(m){
+  mode = m;
+  for(const k in modeBtns) $(modeBtns[k]).classList.toggle("active", k === m);
+  if(m === "progress" && !cur.progressVisible){ cur.progressVisible = true; drawProgress(); }
+  const h = $("modeHint");
+  h.textContent = HINTS[m]; h.classList.add("show");
+  clearTimeout(h._t); h._t = setTimeout(()=>h.classList.remove("show"), 1800);
+  drawGrid();
+}
+for(const k in modeBtns) $(modeBtns[k]).addEventListener("click", ()=>setMode(k));
+
+/* ---------------- pointer input ---------------- */
+let stroke = null;   // active pointer stroke state
+wrap.addEventListener("pointerdown", e => {
+  if(e.button !== 0 && e.pointerType === "mouse") return;
+  e.preventDefault();
+  wrap.setPointerCapture(e.pointerId);
+  const rect = wrap.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+
+  if(mode === "progress"){
+    pushUndo();
+    const [ux,uy] = toUnit(px,py);
+    const st = {pts:[[ux,uy]], w:0.6};
+    cur.progress.push(st);
+    stroke = {kind:"progress", st};
+    drawProgress(); saveCur(); updateHeader();
+    return;
+  }
+  const cell = hitCell(px,py);
+  if(!cell) { stroke = {kind:"none"}; return; }
+  pushUndo();
+  if(mode === "outline"){
+    const excluding = cur.mask[cell.key] !== false;   // first tap decides direction
+    stroke = {kind:"outline", excluding, seen:{}};
+    applyOutline(cell);
+  } else {
+    stroke = {kind:"cells", seen:{}};
+    applyCell(cell);
+  }
+});
+wrap.addEventListener("pointermove", e => {
+  if(!stroke) return;
+  e.preventDefault();
+  const rect = wrap.getBoundingClientRect();
+  // use coalesced events for smooth Apple Pencil strokes
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for(const ev of evs){
+    const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+    if(stroke.kind === "progress"){
+      const [ux,uy] = toUnit(px,py);
+      const pts = stroke.st.pts, last = pts[pts.length-1];
+      if(Math.hypot(ux-last[0], uy-last[1]) > 0.06) pts.push([ux,uy]);
+    } else if(stroke.kind !== "none"){
+      const cell = hitCell(px,py);
+      if(cell && !stroke.seen[cell.key]){
+        stroke.kind === "outline" ? applyOutline(cell) : applyCell(cell);
+      }
+    }
+  }
+  if(stroke.kind === "progress") drawProgress();
+});
+function endStroke(){
+  if(stroke && stroke.kind !== "none") saveCur();
+  stroke = null;
+}
+wrap.addEventListener("pointerup", endStroke);
+wrap.addEventListener("pointercancel", () => {
+  // cancelled before any change? roll back the undo entry
+  if(stroke && stroke.kind === "progress"){ cur.progress.pop(); undoStack.pop(); drawProgress(); }
+  stroke = null;
+});
+
+function applyCell(cell){
+  if(stroke) stroke.seen[cell.key] = true;
+  if(cur.mask[cell.key] === false) return;          // outside the shape
+  if(mode === "erase" || selectedHex === null){
+    if(mode === "paint" && selectedHex === null){ toast("Select a bead colour first"); return; }
+    delete cur.cells[cell.key];
+  } else {
+    cur.cells[cell.key] = selectedHex;
+  }
+  drawGrid(); updateHeader();
+}
+function applyOutline(cell){
+  if(stroke) stroke.seen[cell.key] = true;
+  if(stroke.excluding){ cur.mask[cell.key] = false; delete cur.cells[cell.key]; }
+  else delete cur.mask[cell.key];
+  drawGrid(); updateHeader();
+}
+
+/* ---------------- palette ---------------- */
+function renderPalette(){
+  const box = $("swatches");
+  box.innerHTML = "";
+  // eraser swatch
+  const er = document.createElement("button");
+  er.className = "swatch eraser" + (selectedHex === null ? " sel" : "");
+  er.title = "No colour (erase)";
+  er.addEventListener("click", () => { selectedHex = null; renderPalette(); });
+  box.appendChild(er);
+
+  for(const b of beads){
+    const s = document.createElement("button");
+    s.className = "swatch" + (selectedHex === b.hex ? " sel" : "");
+    s.style.background = b.hex;
+    s.title = b.name;
+    s.addEventListener("click", () => { selectedHex = b.hex; if(mode==="erase"||mode==="outline"||mode==="progress") setMode("paint"); renderPalette(); });
+    box.appendChild(s);
+  }
+  // add bead swatch
+  const add = document.createElement("button");
+  add.className = "swatch addbead"; add.textContent = "+"; add.title = "Add bead";
+  add.addEventListener("click", () => openBeadForm(null));
+  box.appendChild(add);
+
+  if(!beads.length){
+    const em = document.createElement("span");
+    em.id = "emptyLib"; em.textContent = "Add your bead colours →";
+    box.appendChild(em);
+  }
+}
+
+/* ---------------- modals (generic) ---------------- */
+function openOv(id){ $(id).classList.add("open"); }
+function closeOv(id){ $(id).classList.remove("open"); }
+document.querySelectorAll("[data-close]").forEach(b =>
+  b.addEventListener("click", () => closeOv(b.dataset.close)));
+document.querySelectorAll(".overlay").forEach(ov =>
+  ov.addEventListener("pointerdown", e => { if(e.target === ov) ov.classList.remove("open"); }));
+
+/* ---------------- bead library ---------------- */
+let editingBeadId = null;
+$("btnLibrary").addEventListener("click", () => { renderBeadList(); openOv("ovLibrary"); });
+$("btnAddBead").addEventListener("click", () => openBeadForm(null));
+
+function renderBeadList(){
+  const list = $("beadList");
+  list.innerHTML = "";
+  if(!beads.length){
+    list.innerHTML = '<div class="emptyState">No beads yet.<br>Add your first colour below.</div>';
+    return;
+  }
+  for(const b of beads){
+    const row = document.createElement("div");
+    row.className = "beadRow";
+    const meta = [b.hex, b.notes].filter(Boolean).join(" · ");
+    row.innerHTML = '<div class="dot" style="background:' + b.hex + '"></div>' +
+      '<div class="info"><b></b><span></span></div>' +
+      '<button class="rbtn">Edit</button>';
+    row.querySelector("b").textContent = b.name;
+    row.querySelector("span").textContent = meta;
+    row.querySelector(".rbtn").addEventListener("click", () => openBeadForm(b.id));
+    list.appendChild(row);
+  }
+}
+function openBeadForm(id){
+  editingBeadId = id;
+  const b = id ? beads.find(x => x.id === id) : null;
+  $("beadFormTitle").textContent = b ? "Edit bead" : "Add bead";
+  $("beadName").value  = b ? b.name  : "";
+  $("beadHex").value   = b ? b.hex   : "#E8500A";
+  $("beadColor").value = b ? b.hex   : "#E8500A";
+  $("beadNotes").value = b ? (b.notes||"") : "";
+  $("btnDeleteBead").style.display = b ? "" : "none";
+  openOv("ovBead");
+}
+// keep colour picker and hex field in sync
+$("beadColor").addEventListener("input", e => { $("beadHex").value = e.target.value.toUpperCase(); });
+$("beadHex").addEventListener("input", e => {
+  const h = normHex(e.target.value);
+  if(h) $("beadColor").value = h;
+});
+$("btnSaveBead").addEventListener("click", () => {
+  const name = $("beadName").value.trim();
+  const hex = normHex($("beadHex").value);
+  if(!name){ toast("Give the bead a name"); return; }
+  if(!hex){ toast("Hex code should look like #A1B2C3"); return; }
+  const notes = $("beadNotes").value.trim();
+  if(editingBeadId){
+    const b = beads.find(x => x.id === editingBeadId);
+    Object.assign(b, {name, hex, notes});
+  } else {
+    beads.push({id:uid(), name, hex, notes});
+    selectedHex = hex;
+  }
+  saveBeads(); renderPalette(); renderBeadList();
+  closeOv("ovBead");
+});
+$("btnDeleteBead").addEventListener("click", () => {
+  if(!confirm("Remove this bead from the library? Beads already placed keep their colour.")) return;
+  beads = beads.filter(x => x.id !== editingBeadId);
+  saveBeads(); renderPalette(); renderBeadList();
+  closeOv("ovBead");
+});
+
+/* ---------------- new pattern ---------------- */
+let newType = "peyote";
+const TYPE_HINTS = {
+  peyote:"Offset columns — the classic peyote stitch chart.",
+  brick:"Staggered rows, like brickwork.",
+  square:"A standard straight grid — square stitch or loom.",
+  circular:"Radial rings around a centre bead. Rows = rings, columns = beads in the outer ring."
+};
+$("segType").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  newType = b.dataset.type;
+  $("segType").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  $("typeHint").textContent = TYPE_HINTS[newType];
+  const circ = newType === "circular";
+  $("lblRows").textContent = circ ? "Rings" : "Rows";
+  $("lblCols").textContent = circ ? "Outer-ring beads" : "Columns";
+  if(circ){ $("inRows").value = Math.min($("inRows").value, 8); }
+}));
+$("btnNew").addEventListener("click", () => openOv("ovNew"));
+$("btnCreate").addEventListener("click", () => {
+  const cols = clamp(parseInt($("inCols").value)||1, 1, 40);
+  const rows = clamp(parseInt($("inRows").value)||1, 1, 20);
+  cur = makePattern(newType, cols, rows);
+  layout = computeLayout(cur);
+  undoStack = []; redoStack = [];
+  saveCur(); render();
+  closeOv("ovNew");
+});
+
+/* ---------------- save / gallery ---------------- */
+let saveKind = "pattern";
+$("segSaveKind").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  saveKind = b.dataset.kind;
+  $("segSaveKind").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+}));
+$("btnSave").addEventListener("click", () => {
+  $("saveName").value = cur.name === "Untitled" ? "" : cur.name;
+  $("btnSaveUpdate").style.display = cur.savedId && patterns.some(p=>p.id===cur.savedId) ? "" : "none";
+  openOv("ovSave");
+});
+function buildSaved(id, name, kind){
+  const rec = {
+    id, name, kind, type:cur.type, rows:cur.rows, cols:cur.cols,
+    mask: JSON.parse(JSON.stringify(cur.mask)),
+    cells: kind === "outline" ? {} : JSON.parse(JSON.stringify(cur.cells)),
+    progress: kind === "outline" ? [] : JSON.parse(JSON.stringify(cur.progress)),
+    updated: Date.now()
+  };
+  rec.thumb = renderThumb(rec, 240);
+  return rec;
+}
+$("btnSaveNew").addEventListener("click", () => {
+  const name = $("saveName").value.trim() || "Untitled";
+  const rec = buildSaved(uid(), name, saveKind);
+  patterns.unshift(rec);
+  savePatterns();
+  cur.savedId = rec.id; cur.name = name; saveCur(); updateHeader();
+  closeOv("ovSave");
+  toast((saveKind === "outline" ? "Outline" : "Pattern") + " saved");
+});
+$("btnSaveUpdate").addEventListener("click", () => {
+  const name = $("saveName").value.trim() || cur.name;
+  const i = patterns.findIndex(p => p.id === cur.savedId);
+  if(i < 0) return;
+  patterns[i] = buildSaved(cur.savedId, name, saveKind);
+  savePatterns();
+  cur.name = name; saveCur(); updateHeader();
+  closeOv("ovSave");
+  toast("Updated");
+});
+
+$("btnGallery").addEventListener("click", () => { renderGallery(); openOv("ovGallery"); });
+function renderGallery(){
+  const g = $("galleryGrid");
+  g.innerHTML = "";
+  if(!patterns.length){
+    g.innerHTML = '<div class="emptyState" style="grid-column:1/-1">Nothing saved yet.<br>Design something, then tap Save.</div>';
+    return;
+  }
+  for(const p of patterns){
+    const card = document.createElement("div");
+    card.className = "gcard";
+    const img = document.createElement("img");
+    img.src = p.thumb; img.alt = p.name;
+    const meta = document.createElement("div");
+    meta.className = "gmeta";
+    meta.innerHTML = "<b></b><span></span>";
+    meta.querySelector("b").textContent = p.name;
+    if(p.kind === "outline"){
+      const t = document.createElement("i"); t.className = "tag"; t.textContent = "outline";
+      meta.querySelector("b").appendChild(t);
+    }
+    meta.querySelector("span").textContent =
+      p.type + " · " + p.cols + "×" + p.rows;
+    const btns = document.createElement("div");
+    btns.className = "gbtns";
+    const bLoad = document.createElement("button");
+    bLoad.className = "load"; bLoad.textContent = p.kind === "outline" ? "Use" : "Open";
+    bLoad.addEventListener("click", () => loadPattern(p));
+    const bDel = document.createElement("button");
+    bDel.textContent = "Delete";
+    bDel.addEventListener("click", () => {
+      if(!confirm('Delete "' + p.name + '"?')) return;
+      patterns = patterns.filter(x => x.id !== p.id);
+      savePatterns(); renderGallery();
+    });
+    btns.append(bLoad, bDel);
+    card.append(img, meta, btns);
+    g.appendChild(card);
+  }
+}
+function loadPattern(p){
+  cur = {
+    savedId: p.kind === "outline" ? null : p.id,   // outline loads as a fresh working copy
+    name: p.kind === "outline" ? p.name + " variation" : p.name,
+    type: p.type, rows: p.rows, cols: p.cols,
+    cells: JSON.parse(JSON.stringify(p.cells)),
+    mask:  JSON.parse(JSON.stringify(p.mask)),
+    progress: JSON.parse(JSON.stringify(p.progress || [])),
+    progressVisible: true
+  };
+  layout = computeLayout(cur);
+  undoStack = []; redoStack = [];
+  saveCur(); render();
+  closeOv("ovGallery");
+  setMode("paint");
+}
+
+/* ---------------- thumbnails & export ---------------- */
+function renderPatternTo(rec, size, bg){
+  const lo = computeLayout(rec);
+  const cv = document.createElement("canvas");
+  const scale = (size - 16) / Math.max(lo.w, lo.h);
+  cv.width = Math.round(lo.w*scale + 16); cv.height = Math.round(lo.h*scale + 16);
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = bg; ctx.fillRect(0,0,cv.width,cv.height);
+  for(const cell of lo.cells){
+    if(rec.mask && rec.mask[cell.key] === false) continue;
+    const x = 8 + cell.x*scale, y = 8 + cell.y*scale, r = cell.r*scale;
+    const hex = rec.cells[cell.key];
+    ctx.beginPath(); ctx.arc(x,y,Math.max(r-0.5,0.5),0,Math.PI*2);
+    if(hex){ ctx.fillStyle = hex; ctx.fill(); ctx.strokeStyle = "rgba(28,27,25,.14)"; }
+    else   { ctx.strokeStyle = "#DAD6CF"; }
+    ctx.lineWidth = Math.max(scale*0.03, 0.6); ctx.stroke();
+  }
+  return cv;
+}
+const renderThumb = (rec, size) => renderPatternTo(rec, size, "#F4F2EE").toDataURL("image/png");
+
+$("mExportJpeg").addEventListener("click", () => {
+  closeMenu();
+  const cv = renderPatternTo(cur, 1600, "#FFFFFF");
+  const url = cv.toDataURL("image/jpeg", 0.92);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = (cur.name || "dots-pattern").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"-") + ".jpg";
+  document.body.appendChild(a); a.click(); a.remove();
+  toast("JPEG exported");
+});
+
+/* ---------------- backup / import ---------------- */
+$("mBackup").addEventListener("click", () => {
+  closeMenu();
+  const data = {app:"dots", version:1, exported:new Date().toISOString(), beads, patterns, current:cur};
+  const blob = new Blob([JSON.stringify(data, null, 1)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "dots-backup.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+  toast("Backup exported");
+});
+$("mImport").addEventListener("click", () => { closeMenu(); $("importFile").click(); });
+$("importFile").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try{
+      const d = JSON.parse(rd.result);
+      if(d.app !== "dots" || !Array.isArray(d.beads) || !Array.isArray(d.patterns)) throw 0;
+      if(!confirm("Import backup? This replaces your current beads and gallery.")) return;
+      beads = d.beads; patterns = d.patterns;
+      if(d.current){ cur = d.current; cur.mask ??= {}; cur.progress ??= []; cur.progressVisible ??= true; }
+      saveBeads(); savePatterns(); persist(LS.current, cur);
+      layout = computeLayout(cur);
+      undoStack = []; redoStack = []; selectedHex = null;
+      renderPalette(); render();
+      toast("Backup imported");
+    }catch(err){ toast("That file doesn't look like a Dots backup"); }
+  };
+  rd.readAsText(f);
+  e.target.value = "";
+});
+
+/* ---------------- menu & clearing ---------------- */
+const menu = $("menuSheet");
+function closeMenu(){ menu.classList.remove("open"); }
+$("btnMenu").addEventListener("click", e => { e.stopPropagation(); menu.classList.toggle("open"); });
+document.addEventListener("pointerdown", e => { if(menu.classList.contains("open") && !menu.contains(e.target) && e.target !== $("btnMenu")) closeMenu(); });
+
+$("mToggleProgress").addEventListener("click", () => {
+  closeMenu();
+  cur.progressVisible = !cur.progressVisible;
+  saveCur(); drawProgress();
+  toast(cur.progressVisible ? "Progress layer shown" : "Progress layer hidden");
+});
+$("mClearProgress").addEventListener("click", () => {
+  closeMenu();
+  if(!cur.progress.length){ toast("Progress layer is already clear"); return; }
+  if(!confirm("Clear all progress marks?")) return;
+  pushUndo(); cur.progress = [];
+  saveCur(); drawProgress(); updateHeader();
+});
+$("mClearCanvas").addEventListener("click", () => {
+  closeMenu();
+  if(!Object.keys(cur.cells).length){ toast("Canvas is already clear"); return; }
+  if(!confirm("Clear all bead colours? The outline shape is kept.")) return;
+  pushUndo(); cur.cells = {};
+  saveCur(); drawGrid(); updateHeader();
+});
+$("mResetMask").addEventListener("click", () => {
+  closeMenu();
+  if(!Object.keys(cur.mask).length){ toast("No outline shape set"); return; }
+  pushUndo(); cur.mask = {};
+  saveCur(); drawGrid(); updateHeader();
+});
+
+/* ---------------- boot ---------------- */
+layout = computeLayout(cur);
+renderPalette();
+render();
+new ResizeObserver(() => render()).observe(wrap);
+window.addEventListener("orientationchange", () => setTimeout(render, 350));
+// block iOS double-tap zoom inside the app
+document.addEventListener("dblclick", e => e.preventDefault(), {passive:false});
+</script>
+</body>
+</html>
